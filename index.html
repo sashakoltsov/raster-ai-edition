@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rasteriser - Light Mode</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f5f5f5; }
+        ::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a3a3a3; }
+        
+        canvas { outline: none; display: block; }
+        
+        input[type="range"] {
+            -webkit-appearance: none;
+            background: #e5e5e5;
+            border-radius: 4px;
+            height: 6px;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: #fff;
+            border: 1px solid #d4d4d8;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            cursor: pointer;
+        }
+        input[type="range"]:disabled::-webkit-slider-thumb {
+            background: #f5f5f5;
+            border-color: #e5e5e5;
+            cursor: not-allowed;
+        }
+        .channel-accordion { transition: max-height 0.3s ease-in-out; }
+        #canvas-container { cursor: grab; }
+        #canvas-container:active { cursor: grabbing; }
+    </style>
+</head>
+<body class="bg-neutral-100 text-neutral-800 font-sans h-screen flex flex-col md:flex-row-reverse overflow-hidden">
+
+    <!-- Sidebar / Controls -->
+    <div class="w-full md:w-80 bg-white border-b md:border-b-0 md:border-l border-neutral-200 flex flex-col h-full z-10 shadow-2xl relative">
+        <div class="p-5 border-b border-neutral-200 shrink-0">
+            <h1 class="text-xl text-black font-bold mb-4 tracking-wide">Rasteriser</h1>
+            
+            <div class="flex gap-2 mb-4">
+                <button id="view-original-btn" class="relative flex flex-col items-center justify-center bg-white hover:bg-neutral-50 text-neutral-600 py-1 px-2 rounded-lg transition border border-dotted border-neutral-300 w-[72px] shrink-0 select-none cursor-default" onmouseenter="showOriginal(true)" onmouseleave="showOriginal(false)" ontouchstart="showOriginal(true)" ontouchend="showOriginal(false)">
+                    <svg class="absolute inset-0 w-full h-full pointer-events-none text-neutral-300" xmlns="http://www.w3.org/2000/svg">
+                        <rect x="0.5" y="0.5" width="calc(100% - 1px)" height="calc(100% - 1px)" rx="7.5" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1 4"/>
+                    </svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mb-0.5">
+                        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                        <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                    <span class="text-[9px] leading-tight text-center">Original</span>
+                </button>
+                <label class="flex-1 flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-4 rounded-lg cursor-pointer transition shadow-sm text-center font-medium">
+                    <span id="upload-text">Upload Image</span>
+                    <input type="file" id="image-upload" accept="image/png, image/jpeg, image/webp" class="hidden">
+                </label>
+            </div>
+            
+            <div class="flex justify-between items-center mt-2">
+                <span class="text-sm text-neutral-600 font-medium">Black & White Mode</span>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="bw-toggle" onchange="toggleBWMode(this.checked)" class="sr-only peer">
+                    <div class="w-9 h-5 bg-neutral-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-200 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600 shadow-inner"></div>
+                </label>
+            </div>
+            
+            <!-- Preset Controls -->
+            <div class="flex items-center gap-2 mt-4 pt-4 border-t border-neutral-200">
+                <span class="text-[10px] text-neutral-500 font-bold tracking-wider uppercase">Presets</span>
+                <div class="grid grid-cols-3 gap-2 flex-1">
+                    <button onclick="savePreset()" class="bg-white hover:bg-neutral-50 text-neutral-700 py-1.5 px-1 rounded-md text-[10px] font-medium transition border border-neutral-300 flex justify-center items-center gap-1 shadow-sm" title="Save current layers as a preset file">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Save
+                    </button>
+                    <label class="bg-white hover:bg-neutral-50 text-neutral-700 py-1.5 px-1 rounded-md text-[10px] font-medium transition border border-neutral-300 cursor-pointer shadow-sm flex justify-center items-center gap-1" title="Load a .json preset file">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Load
+                        <input type="file" accept=".json" class="hidden" onchange="loadPreset(event)">
+                    </label>
+                    <button onclick="resetDefaults()" class="bg-red-50 hover:bg-red-100 text-red-600 py-1.5 px-1 rounded-md text-[10px] font-medium transition border border-red-200 flex justify-center items-center gap-1 shadow-sm" title="Reset all settings to default">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg> Reset
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="channels-ui" class="flex-1 overflow-y-auto p-4 space-y-3 bg-neutral-50"></div>
+
+        <!-- Export Options -->
+        <div class="border-t border-neutral-200 bg-white shrink-0 flex flex-col">
+            <div class="p-3 flex justify-between items-center cursor-pointer hover:bg-neutral-50 transition" onclick="toggleExportPanel()">
+                <h3 class="text-[11px] uppercase text-neutral-600 font-bold tracking-wider flex items-center gap-1.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    Export Options
+                </h3>
+                <span id="export-panel-icon" class="text-neutral-400 text-xs">▶</span>
+            </div>
+            
+            <div id="export-panel-content" class="px-4 pb-3 space-y-2.5" style="display: none;">
+                <!-- Export Size -->
+                <div>
+                    <div class="flex justify-between text-[10px] text-neutral-500 font-medium mb-1">
+                        <span>Export Size (longer side)</span> <span id="lbl-export-size">5000px</span>
+                    </div>
+                    <input type="range" id="export-size-slider" min="1000" max="7000" step="100" value="5000" class="w-full accent-indigo-600" oninput="updateExportSize(this.value)">
+                </div>
+
+                <!-- Border Width -->
+                <div>
+                    <div class="flex justify-between text-[10px] text-neutral-500 font-medium mb-1">
+                        <span>Border Width</span> <span id="lbl-export-border">0px</span>
+                    </div>
+                    <input type="range" id="export-border-slider" min="0" max="100" step="1" value="0" class="w-full accent-indigo-600" oninput="updateExportBorder(this.value)">
+                </div>
+                
+                <!-- Format and Channel Layout -->
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <div class="text-[10px] text-neutral-500 font-medium mb-1">Format</div>
+                        <select id="export-format" class="w-full bg-white border border-neutral-300 rounded text-[10px] p-1.5 text-neutral-800 font-medium outline-none focus:border-indigo-500 shadow-sm" onchange="handleFormatChange()">
+                            <option value="png">PNG (Raster)</option>
+                            <option value="jpg">JPG (Raster)</option>
+                            <option value="svg">SVG (Vector)</option>
+                            <option value="pdf">PDF (Vector)</option>
+                            <option value="eps">EPS (Vector)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <div class="text-[10px] text-neutral-500 font-medium mb-1">Layer to Export</div>
+                        <select id="export-channel-select" class="w-full bg-white border border-neutral-300 rounded text-[10px] p-1.5 text-neutral-800 font-medium outline-none focus:border-indigo-500 shadow-sm" onchange="updateDownloadBtn()">
+                            <!-- Generated Dynamically -->
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Transparent Toggle (PNG only) -->
+                <div id="transparent-toggle-container" class="flex justify-between items-center pt-1" style="display: flex;">
+                    <span class="text-[10px] text-neutral-500 font-medium">Transparent Background</span>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="export-transparent" class="sr-only peer">
+                        <div class="w-7 h-4 bg-neutral-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-200 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600 shadow-inner"></div>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Big Download Button -->
+            <div class="p-3 border-t border-neutral-200 bg-white">
+                <button id="download-btn" onclick="executeExport()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-3 rounded-lg text-xs transition font-bold tracking-wide shadow-md flex justify-center items-center gap-2">
+                    Download Composite
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Canvas Area -->
+    <div class="flex-1 relative bg-white overflow-hidden shadow-inner" id="canvas-container">
+        <div id="zoom-overlay" class="absolute bottom-6 left-6 bg-white/90 backdrop-blur-md border border-neutral-200 p-3 rounded-lg flex flex-col gap-2 shadow-lg z-20 pointer-events-auto">
+            <div class="flex justify-between items-center text-xs text-neutral-700 font-bold mb-1">
+                <span>Preview Zoom</span> <span id="zoom-lbl" class="text-indigo-600">1.0x</span>
+            </div>
+            <input type="range" id="zoom-slider" min="1" max="10" step="0.1" value="1" class="w-40 accent-indigo-600" oninput="updateZoom(this.value)">
+            <div class="flex justify-between items-center mt-1">
+                <span class="text-[10px] text-neutral-500 italic">Drag image to pan</span>
+                <button onclick="resetView()" class="text-[10px] bg-neutral-100 hover:bg-neutral-200 border border-neutral-300 text-neutral-700 font-medium px-2 py-1 rounded transition shadow-sm">Reset View</button>
+            </div>
+        </div>
+
+        <div id="loader" class="absolute inset-0 bg-white/80 backdrop-blur-sm hidden flex-col items-center justify-center z-50">
+            <div class="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-600 mb-4"></div>
+            <p id="loader-text" class="text-indigo-700 font-bold tracking-wide">Processing...</p>
+        </div>
+        
+        <div id="placeholder" class="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+            <div class="bg-white/80 backdrop-blur-sm border border-neutral-200 px-6 py-4 rounded-xl shadow-sm">
+                <p class="text-neutral-500 font-medium text-base flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                    Please upload an image to begin
+                </p>
+            </div>
+        </div>
+    </div>
+
+<script>
+    // --- Application State & Default Preset ---
+    const defaultJSONPreset = {
+      "isBWMode": false,
+      "layers": {
+        "C_base": {
+          "rasterize": true, "levelShadow": 0, "levelMid": 1, "levelHighlight": 255,
+          "blurMode": "directional", "blurUniform": 17, "blurDirStart": 0, "blurDirEnd": 0, "blurDirAngle": 0,
+          "lineType": "solid", "lineSpacing": 10, "lineDistance": 1, "lineCaps": "sharp", "lineTaper": 0, "lineTaperDist": 0.5, "lineBehavior": "straight", "lineAmplitude": 10,
+          "stippleDensity": 0.6,
+          "name": "Cyan", "channel": "C", "color": "#00f2ff", "angle": 65, "dots": 245, "density": 1.8, "shape": "circle", "show": true, "isBase": true, "theme": "cyan", "dirtySource": false
+        },
+        "M_base": {
+          "rasterize": true, "levelShadow": 0, "levelMid": 1, "levelHighlight": 200,
+          "blurMode": "uniform", "blurUniform": 0, "blurDirStart": 0, "blurDirEnd": 100, "blurDirAngle": 45,
+          "lineType": "solid", "lineSpacing": 10, "lineDistance": 1, "lineCaps": "sharp", "lineTaper": 0, "lineTaperDist": 0.5, "lineBehavior": "straight", "lineAmplitude": 10,
+          "stippleDensity": 1.9,
+          "name": "Magenta", "channel": "M", "color": "#ff42a4", "angle": 0, "dots": 539, "density": 0.9, "shape": "stipple", "show": true, "isBase": true, "theme": "pink", "dirtySource": false
+        },
+        "Y_base": {
+          "rasterize": true, "levelShadow": 0, "levelMid": 1, "levelHighlight": 255,
+          "blurMode": "uniform", "blurUniform": 0, "blurDirStart": 0, "blurDirEnd": 100, "blurDirAngle": 45,
+          "lineType": "solid", "lineSpacing": 10, "lineDistance": 1, "lineCaps": "sharp", "lineTaper": 0, "lineTaperDist": 0.5, "lineBehavior": "straight", "lineAmplitude": 10,
+          "stippleDensity": 2,
+          "name": "Yellow", "channel": "Y", "color": "#fdf578", "angle": 0, "dots": 239, "density": 1.2, "shape": "circle", "show": true, "isBase": true, "theme": "yellow", "dirtySource": false
+        },
+        "K_base": {
+          "rasterize": true, "levelShadow": 0, "levelMid": 1, "levelHighlight": 255,
+          "blurMode": "uniform", "blurUniform": 0, "blurDirStart": 0, "blurDirEnd": 100, "blurDirAngle": 45,
+          "lineType": "solid", "lineSpacing": 10, "lineDistance": 1, "lineCaps": "sharp", "lineTaper": 1, "lineTaperDist": 0.5, "lineBehavior": "wavy", "lineAmplitude": 63,
+          "stippleDensity": 2,
+          "name": "Black", "channel": "K", "color": "#000000", "angle": 90, "dots": 216, "density": 0.7, "shape": "line", "show": true, "isBase": true, "theme": "gray", "dirtySource": false
+        }
+      }
+    };
+
+    let exportTargetSize = 5000;
+    let exportBorder = 0;
+    let isExportPanelExpanded = false;
+    let isViewingOriginal = false;
+
+    let previewZoom = 1;
+    let panX = 0, panY = 0;
+    let currentPanX = 0, currentPanY = 0;
+    let isDragging = false;
+    let mouseStartX = 0, mouseStartY = 0;
+    
+    let mainCanvas = null;
+    let previewCache = null; 
+    let previewLayerBuffer = null; 
+    let cachedPreviewImg = null; 
+    let layerDensityMaps = {};
+    let needsRenderUpdate = false;
+    let needsSourceUpdate = false;
+
+    // Light mode adapted theme classes
+    const themeClasses = {
+        cyan: { bg: 'bg-cyan-50', hover: 'hover:bg-cyan-100', text: 'text-cyan-800', border: 'border-cyan-200', accent: 'accent-cyan-600' },
+        pink: { bg: 'bg-pink-50', hover: 'hover:bg-pink-100', text: 'text-pink-800', border: 'border-pink-200', accent: 'accent-pink-600' },
+        yellow: { bg: 'bg-yellow-50', hover: 'hover:bg-yellow-100', text: 'text-yellow-800', border: 'border-yellow-200', accent: 'accent-yellow-600' },
+        gray: { bg: 'bg-neutral-100', hover: 'hover:bg-neutral-200', text: 'text-neutral-800', border: 'border-neutral-300', accent: 'accent-neutral-600' }
+    };
+
+    let layers = {};
+    const sourcePropsKeys = ['levelShadow', 'levelMid', 'levelHighlight', 'blurMode', 'blurUniform', 'blurDirStart', 'blurDirEnd', 'blurDirAngle', 'channel'];
+
+    let originalImg = null;
+    let isBWMode = false;
+    let expandedAccordions = new Set(['acc-K_base']); 
+    let expandedSourcePanels = new Set([]);
+
+    const container = document.getElementById('canvas-container');
+    const loader = document.getElementById('loader');
+    const loaderText = document.getElementById('loader-text');
+
+    resetDefaults();
+
+    function showOriginal(show) {
+        isViewingOriginal = show;
+        triggerRedraw();
+    }
+
+    // --- Export Panel UI Logic ---
+    function toggleExportPanel() {
+        isExportPanelExpanded = !isExportPanelExpanded;
+        document.getElementById('export-panel-content').style.display = isExportPanelExpanded ? 'block' : 'none';
+        document.getElementById('export-panel-icon').innerText = isExportPanelExpanded ? '▼' : '▶';
+    }
+
+    function updateExportSize(val) {
+        exportTargetSize = parseInt(val);
+        document.getElementById('lbl-export-size').innerText = exportTargetSize + 'px';
+        triggerRedraw();
+    }
+
+    function updateExportBorder(val) {
+        exportBorder = parseInt(val);
+        document.getElementById('lbl-export-border').innerText = exportBorder + 'px';
+        triggerRedraw();
+    }
+
+    function handleFormatChange() {
+        const format = document.getElementById('export-format').value;
+        const transContainer = document.getElementById('transparent-toggle-container');
+        transContainer.style.display = format === 'png' ? 'flex' : 'none';
+    }
+
+    function updateDownloadBtn() {
+        const select = document.getElementById('export-channel-select');
+        const btn = document.getElementById('download-btn');
+        if (!select || !btn) return;
+        const selectedText = select.options[select.selectedIndex].text;
+        btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download ${selectedText}`;
+    }
+
+    // --- Preset Loading, Saving & Resetting ---
+    function resetDefaults() {
+        layers = JSON.parse(JSON.stringify(defaultJSONPreset.layers));
+        Object.keys(layers).forEach(k => layers[k].dirtySource = true);
+        isBWMode = defaultJSONPreset.isBWMode;
+        document.getElementById('bw-toggle').checked = isBWMode;
+        
+        expandedAccordions = new Set(['acc-K_base']);
+        expandedSourcePanels.clear();
+        layerDensityMaps = {};
+        buildUI();
+        triggerSourceUpdate();
+    }
+
+    function savePreset() {
+        const presetData = { isBWMode: isBWMode, layers: layers };
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(presetData, null, 2));
+        const dlAnchorElem = document.createElement('a');
+        dlAnchorElem.setAttribute("href", dataStr);
+        dlAnchorElem.setAttribute("download", "halftone_preset.json");
+        dlAnchorElem.click();
+    }
+
+    function loadPreset(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const parsed = JSON.parse(e.target.result);
+                if (parsed && parsed.layers) {
+                    layers = {};
+                    Object.keys(parsed.layers).forEach(id => {
+                        layers[id] = { ...defaultJSONPreset.layers.K_base, ...parsed.layers[id], dirtySource: true };
+                    });
+                    if (parsed.isBWMode !== undefined) {
+                        isBWMode = parsed.isBWMode;
+                        document.getElementById('bw-toggle').checked = isBWMode;
+                    }
+                    layerDensityMaps = {}; 
+                    expandedAccordions.clear(); 
+                    buildUI();
+                    if (originalImg) triggerSourceUpdate();
+                } else alert("Invalid preset file format.");
+            } catch (err) { alert("Error reading preset file."); }
+            event.target.value = ''; 
+        };
+        reader.readAsText(file);
+    }
+
+    function getCustomToggleHTML(active, id, type) {
+        let iconHtml = '';
+        if (type === 'rasterize') {
+            let dots = '';
+            for(let i=0; i<3; i++){
+                for(let j=0; j<3; j++){
+                    let r = Math.max(0.4, 1.3 - (i+j)*0.2);
+                    dots += `<circle cx="${2 + i*3}" cy="${2 + j*3}" r="${r}" fill="currentColor"/>`;
+                }
+            }
+            iconHtml = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10" class="-rotate-90">${dots}</svg>`;
+        } else if (type === 'visibility') {
+            if (active) {
+                iconHtml = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+            } else {
+                iconHtml = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
+            }
+        }
+
+        let action = type === 'rasterize' ? `updateConfig('${id}', 'rasterize', ${!active})` : `toggleLayer('${id}', ${!active})`;
+        let title = type === 'rasterize' ? (active ? 'Rasterization ON' : 'Rasterization OFF') : (active ? 'Layer Visible' : 'Layer Hidden');
+
+        return `
+        <div class="w-9 h-5 rounded-full relative transition-colors ${active ? 'bg-indigo-600' : 'bg-neutral-300 shadow-inner'} cursor-pointer mx-[2px] shrink-0" onclick="${action}; event.stopPropagation();" title="${title}">
+            <div class="absolute top-[2px] shadow-sm transition-all h-4 w-4 bg-white border border-neutral-200 rounded-full flex items-center justify-center ${active ? 'left-[18px]' : 'left-[2px]'} ${active ? 'text-indigo-600' : 'text-neutral-400'}">
+                ${iconHtml}
+            </div>
+        </div>`;
+    }
+
+    class VectorExporter {
+        constructor(format, w, h, scale) {
+            this.format = format; this.w = w; this.h = h; this.scale = scale; this.out = [];
+            if (format === 'svg') {
+                this.out.push(`<?xml version="1.0" encoding="utf-8"?>\n`);
+                this.out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">\n`);
+                this.out.push(`<style> .blend { mix-blend-mode: multiply; isolation: isolate; } </style>\n`);
+            } else if (format === 'eps') {
+                this.out.push(`%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 ${w} ${h}\n%%EndComments\n`);
+                this.out.push(`/c { newpath 0 360 arc fill } bind def\n`);
+                this.out.push(`/l { newpath moveto lineto stroke } bind def\n`);
+            } else if (format === 'pdf') {
+                this.pdf = new window.jspdf.jsPDF({ orientation: w > h ? 'l' : 'p', unit: 'px', format: [w, h] });
+            }
+        }
+
+        startLayer(opts, hexColor, isBW) {
+            let c = isBW ? '#000000' : hexColor;
+            let r = parseInt(c.slice(1,3), 16) / 255, g = parseInt(c.slice(3,5), 16) / 255, b = parseInt(c.slice(5,7), 16) / 255;
+            let rad = opts.angle * Math.PI / 180;
+            this.cosA = Math.cos(rad); this.sinA = Math.sin(rad);
+
+            if (this.format === 'svg') {
+                let strokeCap = opts.shape === 'line' ? (opts.lineCaps === 'rounded' ? 'round' : 'square') : 'butt';
+                this.out.push(`<g class="blend" fill="${c}" stroke="${c}" stroke-linecap="${strokeCap}">\n`);
+            } else if (this.format === 'eps') {
+                this.out.push(`\n% Layer: ${c}\n${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} setrgbcolor\n`);
+                if (opts.shape === 'line') this.out.push(`${opts.lineCaps === 'rounded' ? 1 : 2} setlinecap\n`);
+            } else if (this.format === 'pdf') {
+                this.pdf.setFillColor(r*255, g*255, b*255); this.pdf.setDrawColor(r*255, g*255, b*255);
+                this.pdf.setLineCap(opts.shape === 'line' ? (opts.lineCaps === 'rounded' ? 1 : 2) : 0);
+            }
+        }
+
+        endLayer() { if (this.format === 'svg') this.out.push(`</g>\n`); }
+
+        getAbs(x, y) {
+            let absX = this.w/2 + (x * this.cosA - y * this.sinA) * this.scale;
+            let absY = this.h/2 + (x * this.sinA + y * this.cosA) * this.scale;
+            return { x: absX, y: this.format === 'eps' ? this.h - absY : absY };
+        }
+
+        addCircle(x, y, rSize) {
+            let r = (rSize / 2) * this.scale, p = this.getAbs(x, y);
+            if (this.format === 'svg') this.out.push(`<circle cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="${r.toFixed(2)}"/>\n`);
+            else if (this.format === 'eps') this.out.push(`${p.x.toFixed(2)} ${p.y.toFixed(2)} ${r.toFixed(2)} c\n`);
+            else if (this.format === 'pdf') this.pdf.circle(p.x, p.y, r, 'F');
+        }
+
+        addLine(x1, y1, x2, y2, thickness) {
+            let p1 = this.getAbs(x1, y1), p2 = this.getAbs(x2, y2), w = thickness * this.scale;
+            if (this.format === 'svg') this.out.push(`<line x1="${p1.x.toFixed(2)}" y1="${p1.y.toFixed(2)}" x2="${p2.x.toFixed(2)}" y2="${p2.y.toFixed(2)}" stroke-width="${w.toFixed(2)}"/>\n`);
+            else if (this.format === 'eps') this.out.push(`${w.toFixed(2)} setlinewidth ${p2.x.toFixed(2)} ${p2.y.toFixed(2)} ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} l\n`);
+            else if (this.format === 'pdf') { this.pdf.setLineWidth(w); this.pdf.line(p1.x, p1.y, p2.x, p2.y); }
+        }
+
+        save(filename) {
+            if (this.format === 'svg') {
+                this.out.push(`</svg>`);
+                let blob = new Blob([this.out.join('')], {type: "image/svg+xml"});
+                let url = URL.createObjectURL(blob);
+                let a = document.createElement('a'); a.href = url; a.download = filename + '.svg'; a.click();
+            } else if (this.format === 'eps') {
+                let blob = new Blob([this.out.join('')], {type: "application/postscript"});
+                let url = URL.createObjectURL(blob);
+                let a = document.createElement('a'); a.href = url; a.download = filename + '.eps'; a.click();
+            } else if (this.format === 'pdf') this.pdf.save(filename + '.pdf');
+        }
+    }
+
+    // --- UI Generation ---
+    function buildUI() {
+        const uiContainer = document.getElementById('channels-ui');
+        uiContainer.innerHTML = '';
+
+        Object.keys(layers).forEach(id => {
+            const layer = layers[id];
+            const theme = themeClasses[layer.theme];
+            const accId = `acc-${id}`;
+            const srcId = `src-${id}`;
+            const isExpanded = expandedAccordions.has(accId);
+            const isSourceExpanded = expandedSourcePanels.has(srcId);
+            const isRasterActive = layer.rasterize !== false;
+            
+            const html = `
+            <div class="bg-white rounded-lg border border-neutral-200 transition-colors hover:border-neutral-300 shadow-sm overflow-hidden">
+                <div class="p-3 bg-neutral-50 flex justify-between items-center cursor-pointer select-none" onclick="toggleAccordion('${accId}')">
+                    <div class="flex items-center gap-3 overflow-hidden">
+                        <div class="relative flex items-center justify-center w-[26px] h-[26px] shrink-0">
+                            <svg class="absolute inset-0 w-full h-full text-neutral-400 pointer-events-none" viewBox="0 0 26 26">
+                                <circle cx="13" cy="13" r="12.5" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1 3"/>
+                            </svg>
+                            <div class="relative w-[18px] h-[18px] rounded-full overflow-hidden border border-neutral-300 z-10 shadow-sm" title="Change Color">
+                                <input type="color" value="${layer.color}" oninput="updateConfig('${id}', 'color', this.value)" onchange="updateConfig('${id}', 'color', this.value)" onclick="event.stopPropagation()" class="absolute -top-2 -left-2 w-10 h-10 cursor-pointer border-0 p-0">
+                            </div>
+                        </div>
+                        <span class="${theme.text} text-sm font-bold whitespace-nowrap overflow-hidden text-ellipsis" title="${layer.name}">${layer.name}</span>
+                    </div>
+                    <div class="flex items-center shrink-0">
+                        ${!layer.isBase ? `
+                        <button onclick="deleteLayer('${id}', event)" class="p-1 text-neutral-400 hover:text-red-500 transition rounded-md" title="Delete Layer">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                        </button>
+                        ` : ''}
+                        <button onclick="duplicateLayer('${id}', event)" class="p-1 text-neutral-400 hover:text-neutral-700 transition rounded-md mr-1" title="Duplicate Layer">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                        </button>
+                        ${getCustomToggleHTML(isRasterActive, id, 'rasterize')}
+                        ${getCustomToggleHTML(layer.show, id, 'visibility')}
+                    </div>
+                </div>
+                
+                <div id="${accId}" class="p-3 grid gap-4 border-t border-neutral-200 bg-white channel-accordion" style="display: ${isExpanded ? 'grid' : 'none'};">
+                    
+                    <div class="bg-neutral-50 rounded-md border border-neutral-200">
+                        <div class="p-2 text-xs font-bold text-neutral-600 cursor-pointer hover:text-neutral-900 flex justify-between items-center" onclick="toggleSourcePanel('${srcId}')">
+                            <span class="flex items-center gap-1.5"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z"/><path d="M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/><path d="M12 2v2"/><path d="M12 22v-2"/><path d="m17 20.66-1-1.73"/><path d="M11 5.07 10 3.34"/><path d="m20.66 17-1.73-1"/><path d="m3.34 7 1.73 1"/><path d="M14 12h8"/><path d="M2 12h2"/><path d="m20.66 7-1.73 1"/><path d="m3.34 17 1.73-1"/><path d="m17 3.34-1 1.73"/><path d="m11 18.93-1 1.73"/></svg> Pre-processing / Source Adjustments</span>
+                            <span id="icon-${srcId}">${isSourceExpanded ? '▼' : '▶'}</span>
+                        </div>
+                        <div id="${srcId}" class="p-3 pt-1 space-y-4 border-t border-neutral-200" style="display: ${isSourceExpanded ? 'block' : 'none'};">
+                            <div>
+                                <div class="text-[10px] text-neutral-500 mb-2 font-bold uppercase tracking-wider">Levels</div>
+                                <div class="flex gap-2">
+                                    <div class="flex-1">
+                                        <div class="text-[9px] text-neutral-600 font-medium mb-0.5">Shadows <span id="lbl-levelShadow-${id}">${layer.levelShadow}</span></div>
+                                        <input type="range" min="0" max="255" value="${layer.levelShadow}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'levelShadow', this.value)">
+                                    </div>
+                                    <div class="flex-1">
+                                        <div class="text-[9px] text-neutral-600 font-medium mb-0.5">Midtones <span id="lbl-levelMid-${id}">${layer.levelMid}</span></div>
+                                        <input type="range" min="0.1" max="5.0" step="0.05" value="${layer.levelMid}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'levelMid', this.value)">
+                                    </div>
+                                    <div class="flex-1">
+                                        <div class="text-[9px] text-neutral-600 font-medium mb-0.5">Highlights <span id="lbl-levelHighlight-${id}">${layer.levelHighlight}</span></div>
+                                        <input type="range" min="0" max="255" value="${layer.levelHighlight}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'levelHighlight', this.value)">
+                                    </div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between items-center mb-1.5">
+                                    <div class="text-[10px] text-neutral-500 font-bold uppercase tracking-wider">Layer Blur</div>
+                                    <select class="bg-white border border-neutral-300 rounded text-[10px] p-0.5 text-neutral-800 font-medium outline-none focus:border-indigo-500 shadow-sm" onchange="updateConfig('${id}', 'blurMode', this.value)">
+                                        <option value="uniform" ${layer.blurMode === 'uniform' ? 'selected' : ''}>Uniform</option>
+                                        <option value="directional" ${layer.blurMode === 'directional' ? 'selected' : ''}>Dynamic Directional</option>
+                                    </select>
+                                </div>
+                                <div id="blur-uniform-${id}" style="display: ${layer.blurMode === 'uniform' ? 'block' : 'none'};">
+                                    <div class="flex justify-between text-[9px] text-neutral-600 font-medium mb-0.5"><span>Amount</span> <span id="lbl-blurUniform-${id}">${layer.blurUniform}</span></div>
+                                    <input type="range" min="0" max="100" value="${layer.blurUniform}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'blurUniform', this.value)">
+                                </div>
+                                <div id="blur-directional-${id}" style="display: ${layer.blurMode === 'directional' ? 'grid' : 'none'};" class="grid-cols-3 gap-2">
+                                    <div>
+                                        <div class="flex justify-between text-[9px] text-neutral-600 font-medium mb-0.5"><span>Start</span> <span id="lbl-blurDirStart-${id}">${layer.blurDirStart}</span></div>
+                                        <input type="range" min="0" max="100" value="${layer.blurDirStart}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'blurDirStart', this.value)">
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-[9px] text-neutral-600 font-medium mb-0.5"><span>End</span> <span id="lbl-blurDirEnd-${id}">${layer.blurDirEnd}</span></div>
+                                        <input type="range" min="0" max="100" value="${layer.blurDirEnd}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'blurDirEnd', this.value)">
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-[9px] text-neutral-600 font-medium mb-0.5"><span>Angle</span> <span id="lbl-blurDirAngle-${id}">${layer.blurDirAngle}°</span></div>
+                                        <input type="range" min="0" max="360" value="${layer.blurDirAngle}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'blurDirAngle', this.value)">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs text-neutral-600 font-medium mb-1.5">
+                            <span>Intensity Mapping</span> <span id="lbl-density-${id}">${layer.density}x</span>
+                        </div>
+                        <input type="range" min="0.1" max="2.5" step="0.1" value="${layer.density}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'density', this.value)">
+                    </div>
+
+                    <div id="raster-settings-${id}" style="display: ${isRasterActive ? 'grid' : 'none'};" class="gap-4 col-span-1 grid border-t border-neutral-200 pt-3">
+                        
+                        <div>
+                            <div class="flex justify-between text-xs text-neutral-600 font-medium mb-1.5">
+                                <span>Grid Density</span> <span id="lbl-dots-${id}">${layer.dots}</span>
+                            </div>
+                            <input type="range" min="20" max="600" value="${layer.dots}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'dots', this.value)">
+                        </div>
+                        
+                        <div>
+                            <div class="flex justify-between text-xs ${layer.shape === 'stipple' ? 'text-neutral-400' : 'text-neutral-600'} font-medium mb-1.5">
+                                <span>Angle</span> <span id="lbl-angle-${id}">${layer.angle}°</span>
+                            </div>
+                            <input type="range" min="0" max="180" value="${layer.angle}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'angle', this.value)" ${layer.shape === 'stipple' ? 'disabled' : ''} style="${layer.shape === 'stipple' ? 'opacity: 0.5;' : ''}">
+                        </div>
+                        
+                        <div>
+                            <div class="text-xs text-neutral-600 font-medium mb-1.5">Halftone Pattern Shape</div>
+                            <select class="w-full bg-white border border-neutral-300 rounded text-sm p-1.5 text-neutral-800 font-medium outline-none focus:border-indigo-500 shadow-sm" onchange="updateConfig('${id}', 'shape', this.value)">
+                                <option value="circle" ${layer.shape === 'circle' ? 'selected' : ''}>Circle</option>
+                                <option value="line" ${layer.shape === 'line' ? 'selected' : ''}>Line / Engraving</option>
+                                <option value="stipple" ${layer.shape === 'stipple' ? 'selected' : ''}>Stochastic Stippling</option>
+                            </select>
+                            
+                            <div id="stipple-panel-${id}" style="display: ${layer.shape === 'stipple' ? 'block' : 'none'};" class="mt-3">
+                                <div class="flex justify-between text-[10px] text-neutral-500 font-medium mb-1">
+                                    <span>Dot Density Multiplier</span> <span id="lbl-stippleDensity-${id}">${layer.stippleDensity}x</span>
+                                </div>
+                                <input type="range" min="0.1" max="10.0" step="0.1" value="${layer.stippleDensity}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'stippleDensity', this.value)">
+                            </div>
+
+                            <div id="line-panel-${id}" class="col-span-1 bg-neutral-50 p-3 rounded-md border border-neutral-200 space-y-4 mt-3" style="display: ${layer.shape === 'line' ? 'block' : 'none'};">
+                                <div class="text-xs font-bold text-neutral-700 mb-2 border-b border-neutral-200 pb-1">Path / Wave Settings</div>
+                                
+                                <div class="grid grid-cols-3 gap-2">
+                                    <div>
+                                        <div class="text-[10px] text-neutral-500 font-medium mb-1">Type</div>
+                                        <select class="w-full bg-white border border-neutral-300 rounded text-xs p-1 text-neutral-800 outline-none shadow-sm" onchange="updateConfig('${id}', 'lineType', this.value)">
+                                            <option value="solid" ${layer.lineType === 'solid' ? 'selected' : ''}>Solid</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-[10px] text-neutral-500 font-medium mb-1">
+                                            <span>Line Dist</span> <span id="lbl-lineDistance-${id}">${layer.lineDistance}x</span>
+                                        </div>
+                                        <input type="range" min="0.5" max="3" step="0.1" value="${layer.lineDistance}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'lineDistance', this.value)">
+                                    </div>
+                                    <div>
+                                        <div class="text-[10px] text-neutral-500 font-medium mb-1">Caps</div>
+                                        <select class="w-full bg-white border border-neutral-300 rounded text-xs p-1 text-neutral-800 outline-none shadow-sm" onchange="updateConfig('${id}', 'lineCaps', this.value)">
+                                            <option value="sharp" ${layer.lineCaps === 'sharp' ? 'selected' : ''}>Sharp</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="flex gap-2">
+                                    <div class="flex-1">
+                                        <div class="text-[10px] text-neutral-500 font-medium mb-1">Behavior</div>
+                                        <select class="w-full bg-white border border-neutral-300 rounded text-xs p-1 text-neutral-800 outline-none shadow-sm" onchange="updateConfig('${id}', 'lineBehavior', this.value)">
+                                            <option value="straight" ${layer.lineBehavior === 'straight' ? 'selected' : ''}>Straight (Perfect)</option>
+                                            <option value="wavy" ${layer.lineBehavior === 'wavy' ? 'selected' : ''}>Wavy</option>
+                                        </select>
+                                    </div>
+                                    <div class="flex-1">
+                                        <div class="flex justify-between text-[10px] text-neutral-500 font-medium mb-1">
+                                            <span>Amplitude</span> <span id="lbl-lineAmplitude-${id}">${layer.lineAmplitude}</span>
+                                        </div>
+                                        <input type="range" min="0" max="200" step="1" value="${layer.lineAmplitude}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'lineAmplitude', this.value)">
+                                    </div>
+                                </div>
+
+                                <div class="flex gap-2 pt-2 border-t border-neutral-200">
+                                    <div class="flex-1">
+                                        <div class="flex justify-between text-[10px] text-neutral-500 font-medium mb-1">
+                                            <span>Edge Taper</span> <span id="lbl-lineTaper-${id}">${layer.lineTaper}</span>
+                                        </div>
+                                        <input type="range" min="0" max="1" step="0.05" value="${layer.lineTaper}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'lineTaper', this.value)">
+                                    </div>
+                                    <div class="flex-1">
+                                        <div class="flex justify-between text-[10px] text-neutral-500 font-medium mb-1">
+                                            <span>Taper Start</span> <span id="lbl-lineTaperDist-${id}">${layer.lineTaperDist}</span>
+                                        </div>
+                                        <input type="range" min="0" max="1" step="0.05" value="${layer.lineTaperDist}" class="w-full ${theme.accent}" oninput="updateConfig('${id}', 'lineTaperDist', this.value)">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+            uiContainer.innerHTML += html;
+        });
+
+        buildExportUI();
+    }
+
+    function buildExportUI() {
+        const select = document.getElementById('export-channel-select');
+        if (!select) return;
+        select.innerHTML = '<option value="composite">Composite (Color)</option>';
+        Object.keys(layers).forEach(id => {
+            select.innerHTML += `<option value="${id}">${layers[id].name}</option>`;
+        });
+        updateDownloadBtn();
+    }
+
+    function toggleBWMode(checked) { isBWMode = checked; triggerRedraw(); }
+    function updateZoom(val) { previewZoom = parseFloat(val); document.getElementById('zoom-lbl').innerText = previewZoom.toFixed(1) + 'x'; triggerRedraw(); }
+    function resetView() { previewZoom = 1; panX = 0; panY = 0; currentPanX = 0; currentPanY = 0; document.getElementById('zoom-slider').value = 1; document.getElementById('zoom-lbl').innerText = '1.0x'; triggerRedraw(); }
+
+    function toggleAccordion(id) {
+        const el = document.getElementById(id);
+        if (el.style.display === 'none') { el.style.display = 'grid'; expandedAccordions.add(id); } 
+        else { el.style.display = 'none'; expandedAccordions.delete(id); }
+    }
+
+    function toggleSourcePanel(id) {
+        const el = document.getElementById(id);
+        const icon = document.getElementById(`icon-${id}`);
+        if (el.style.display === 'none') { el.style.display = 'block'; icon.innerText = '▼'; expandedSourcePanels.add(id); } 
+        else { el.style.display = 'none'; icon.innerText = '▶'; expandedSourcePanels.delete(id); }
+    }
+
+    function toggleLayer(id, isVisible) { 
+        layers[id].show = isVisible; 
+        buildUI();
+        triggerRedraw(); 
+    }
+
+    function duplicateLayer(id, event) {
+        event.stopPropagation();
+        const newId = id.split('_')[0] + '_' + Date.now();
+        const original = layers[id];
+        const baseName = original.name.replace(/ \(Copy\)$/, ''); 
+        layers[newId] = JSON.parse(JSON.stringify(original));
+        layers[newId].isBase = false;
+        layers[newId].name = baseName + ' (Copy)';
+        layers[newId].dirtySource = true; 
+        expandedAccordions.add(`acc-${newId}`);
+        buildUI();
+        triggerSourceUpdate();
+    }
+
+    function deleteLayer(id, event) {
+        event.stopPropagation();
+        if (layers[id].isBase) return;
+        delete layers[id];
+        if (layerDensityMaps[id]) delete layerDensityMaps[id];
+        buildUI();
+        triggerRedraw();
+    }
+
+    function updateConfig(id, prop, value) {
+        let isBoolProp = ['rasterize'].includes(prop);
+        let isStringProp = ['shape', 'color', 'lineType', 'lineCaps', 'lineBehavior', 'blurMode'].includes(prop);
+        
+        let parsedVal = isBoolProp ? value : (isStringProp ? value : parseFloat(value));
+        layers[id][prop] = parsedVal;
+
+        if (prop === 'rasterize') { buildUI(); triggerRedraw(); return; }
+        
+        if (!isStringProp && !isBoolProp) {
+            const suffix = prop === 'angle' ? '°' : ((prop === 'density' || prop === 'lineDistance' || prop === 'stippleDensity') ? 'x' : '');
+            let lbl = document.getElementById(`lbl-${prop}-${id}`);
+            if(lbl) lbl.innerText = parsedVal + suffix;
+        }
+
+        if (prop === 'shape') { buildUI(); }
+
+        if (prop === 'blurMode') {
+            document.getElementById(`blur-uniform-${id}`).style.display = value === 'uniform' ? 'block' : 'none';
+            document.getElementById(`blur-directional-${id}`).style.display = value === 'directional' ? 'grid' : 'none';
+        }
+
+        if (sourcePropsKeys.includes(prop)) {
+            layers[id].dirtySource = true;
+            triggerSourceUpdate();
+        } else {
+            triggerRedraw();
+        }
+    }
+
+    function showLoading(show, text = 'Processing...') {
+        loaderText.innerText = text;
+        loader.style.display = show ? 'flex' : 'none';
+    }
+
+    function triggerRedraw() { if (originalImg) needsRenderUpdate = true; }
+    function triggerSourceUpdate() { if (originalImg) needsSourceUpdate = true; }
+
+    function setup() {
+        let cw = Math.max(1, container.clientWidth);
+        let ch = Math.max(1, container.clientHeight);
+        mainCanvas = createCanvas(cw, ch);
+        mainCanvas.parent('canvas-container');
+        previewCache = createGraphics(cw, ch);
+        previewLayerBuffer = createGraphics(cw, ch);
+        pixelDensity(1);
+        buildUI();
+
+        container.addEventListener('mousedown', (e) => {
+            if (e.target.closest('#zoom-overlay') || ['input', 'button', 'select', 'label', 'span', 'svg', 'path', 'circle', 'img'].includes(e.target.tagName.toLowerCase())) return;
+            isDragging = true;
+            mouseStartX = e.clientX; mouseStartY = e.clientY;
+            currentPanX = panX; currentPanY = panY;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            currentPanX = panX + (e.clientX - mouseStartX);
+            currentPanY = panY + (e.clientY - mouseStartY);
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (isDragging) {
+                isDragging = false;
+                panX = currentPanX; panY = currentPanY;
+                triggerRedraw(); 
+            }
+        });
+
+        document.getElementById('image-upload').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            showLoading(true, 'Loading Image...');
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                loadImage(event.target.result, (img) => {
+                    originalImg = img;
+                    originalImg.loadPixels();
+                    document.getElementById('upload-text').innerText = "Change Image";
+                    document.getElementById('placeholder').style.display = 'none';
+                    resetView();
+                    
+                    let scaleF = Math.min(800 / originalImg.width, 800 / originalImg.height);
+                    if (scaleF > 1) scaleF = 1;
+                    cachedPreviewImg = createImage(Math.floor(originalImg.width * scaleF), Math.floor(originalImg.height * scaleF));
+                    cachedPreviewImg.copy(originalImg, 0, 0, originalImg.width, originalImg.height, 0, 0, cachedPreviewImg.width, cachedPreviewImg.height);
+                    cachedPreviewImg.loadPixels();
+
+                    Object.keys(layers).forEach(id => layers[id].dirtySource = true);
+                    triggerSourceUpdate();
+                    showLoading(false);
+                });
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function windowResized() {
+        let cw = Math.max(1, container.clientWidth);
+        let ch = Math.max(1, container.clientHeight);
+        resizeCanvas(cw, ch);
+        if (previewCache) previewCache.remove();
+        if (previewLayerBuffer) previewLayerBuffer.remove();
+        previewCache = createGraphics(cw, ch);
+        previewLayerBuffer = createGraphics(cw, ch);
+        triggerRedraw();
+    }
+
+    function buildDensityMap(sourceImg, layerOpts) {
+        let w = sourceImg.width;
+        let h = sourceImg.height;
+        let map = new Float32Array(w * h);
+        
+        let shadowLimit = 1.0 - ((layerOpts.levelShadow||0) / 255.0); 
+        let highLimit = 1.0 - ((layerOpts.levelHighlight||255) / 255.0); 
+        let gamma = layerOpts.levelMid || 1.0;
+
+        for (let i = 0; i < w * h; i++) {
+            let idx = i * 4;
+            let r = sourceImg.pixels[idx] / 255;
+            let g = sourceImg.pixels[idx+1] / 255;
+            let b = sourceImg.pixels[idx+2] / 255;
+            
+            let k = 1 - Math.max(r, g, b);
+            let val = 0;
+            if (layerOpts.channel === 'C') val = (1 - r - k) / (1 - k) || 0;
+            else if (layerOpts.channel === 'M') val = (1 - g - k) / (1 - k) || 0;
+            else if (layerOpts.channel === 'Y') val = (1 - b - k) / (1 - k) || 0;
+            else if (layerOpts.channel === 'K') val = k;
+
+            val = (val - highLimit) / (shadowLimit - highLimit + 0.0001);
+            val = Math.max(0, Math.min(1, val));
+            val = Math.pow(val, 1.0 / gamma);
+            
+            map[i] = val;
+        }
+
+        let hasBlur = false;
+        if (layerOpts.blurMode === 'uniform' && layerOpts.blurUniform > 0) hasBlur = true;
+        if (layerOpts.blurMode === 'directional' && (layerOpts.blurDirStart > 0 || layerOpts.blurDirEnd > 0)) hasBlur = true;
+        
+        if (hasBlur) {
+            let maxDim = Math.max(w, h);
+            if (layerOpts.blurMode === 'uniform') {
+                let r = Math.floor((layerOpts.blurUniform / 100) * maxDim * 0.02);
+                if (r > 0) map = runFastBoxBlur(map, w, h, r);
+            } else if (layerOpts.blurMode === 'directional') {
+                let rS = (layerOpts.blurDirStart / 100) * maxDim * 0.05;
+                let rE = (layerOpts.blurDirEnd / 100) * maxDim * 0.05;
+                if (rS > 0 || rE > 0) map = runDirectionalBlur(map, w, h, rS, rE, layerOpts.blurDirAngle);
+            }
+        }
+        return map;
+    }
+
+    function runFastBoxBlur(map, w, h, r) {
+        let I = computeIntegral(map, w, h);
+        let out = new Float32Array(w * h);
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                let box = getBoxSum(I, w, h, x, y, r);
+                out[y * w + x] = box.sum / box.area;
+            }
+        }
+        return out;
+    }
+
+    function runDirectionalBlur(map, w, h, rStart, rEnd, angleDeg) {
+        let I = computeIntegral(map, w, h);
+        let out = new Float32Array(w * h);
+        let rads = angleDeg * Math.PI / 180;
+        let dx = Math.cos(rads); let dy = Math.sin(rads);
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                let proj = x * dx + y * dy;
+                let maxProj = w * Math.abs(dx) + h * Math.abs(dy);
+                let t = (proj + (dx<0 ? -w*dx : 0) + (dy<0 ? -h*dy : 0)) / maxProj;
+                t = Math.max(0, Math.min(1, t));
+                let r = Math.round(rStart + t * (rEnd - rStart));
+                if (r <= 0) out[y * w + x] = map[y * w + x];
+                else { let box = getBoxSum(I, w, h, x, y, r); out[y * w + x] = box.sum / box.area; }
+            }
+        }
+        return out;
+    }
+
+    function computeIntegral(map, w, h) {
+        let I = new Float32Array(w * h);
+        for (let y = 0; y < h; y++) {
+            let rowSum = 0;
+            for (let x = 0; x < w; x++) {
+                let idx = y * w + x;
+                rowSum += map[idx];
+                I[idx] = rowSum + (y > 0 ? I[(y - 1) * w + x] : 0);
+            }
+        }
+        return I;
+    }
+
+    function getBoxSum(I, w, h, x, y, r) {
+        let x0 = Math.max(0, x - r - 1), y0 = Math.max(0, y - r - 1);
+        let x1 = Math.min(w - 1, x + r), y1 = Math.min(h - 1, y + r);
+        let A = (x0 > 0 && y0 > 0) ? I[y0 * w + x0] : 0;
+        let B = (x1 > 0 && y0 > 0) ? I[y0 * w + x1] : 0;
+        let C = (x0 > 0 && y1 > 0) ? I[y1 * w + x0] : 0;
+        let D = (x1 > 0 && y1 > 0) ? I[y1 * w + x1] : 0;
+        let area = (x1 - (x0<0?0:x0)) * (y1 - (y0<0?0:y0));
+        return { sum: D + A - B - C, area: Math.max(1, area) };
+    }
+
+    function draw() {
+        if (!originalImg || !cachedPreviewImg) return;
+
+        if (needsSourceUpdate) {
+            let keys = Object.keys(layers).filter(id => layers[id].dirtySource);
+            if (keys.length > 0) {
+                keys.forEach(id => {
+                    layerDensityMaps[id] = buildDensityMap(cachedPreviewImg, layers[id]);
+                    layers[id].dirtySource = false;
+                });
+                needsSourceUpdate = false;
+                needsRenderUpdate = true;
+            }
+        }
+
+        let shouldDraw = false;
+        if (isDragging) {
+            shouldDraw = true;
+        } else if (needsRenderUpdate) {
+            needsRenderUpdate = false;
+            updatePreviewCache();
+            shouldDraw = true;
+        }
+
+        if (shouldDraw || isViewingOriginal) {
+            clear();
+            let dx = isDragging ? currentPanX - panX : 0;
+            let dy = isDragging ? currentPanY - panY : 0;
+            
+            if (isViewingOriginal && originalImg) {
+                push();
+                let baseScale = Math.min((width - 40) / originalImg.width, (height - 40) / originalImg.height);
+                let currentScale = baseScale * previewZoom;
+                translate(width / 2 + panX + dx, height / 2 + panY + dy);
+                scale(currentScale);
+                imageMode(CENTER);
+                image(originalImg, 0, 0);
+                pop();
+            } else {
+                if (previewCache && previewCache.width > 0 && previewCache.height > 0) {
+                    image(previewCache, dx, dy);
+                }
+            }
+            drawExportOverlay(dx, dy);
+        }
+    }
+
+    function drawExportOverlay(dx, dy) {
+        let baseScale = Math.min((width - 40) / originalImg.width, (height - 40) / originalImg.height);
+        let currentScale = baseScale * previewZoom;
+        
+        let exportScaleFactor = exportTargetSize / Math.max(originalImg.width, originalImg.height);
+        let borderInOriginalPixels = exportBorder / exportScaleFactor;
+        
+        let windowW = (originalImg.width + borderInOriginalPixels * 2) * currentScale;
+        let windowH = (originalImg.height + borderInOriginalPixels * 2) * currentScale;
+        let centerX = width / 2 + panX + dx;
+        let centerY = height / 2 + panY + dy;
+        
+        push();
+        fill(0, 0, 0, 30); 
+        noStroke();
+        beginShape();
+        vertex(0, 0);
+        vertex(width, 0);
+        vertex(width, height);
+        vertex(0, height);
+        beginContour();
+        vertex(centerX - windowW/2, centerY - windowH/2);
+        vertex(centerX - windowW/2, centerY + windowH/2);
+        vertex(centerX + windowW/2, centerY + windowH/2);
+        vertex(centerX + windowW/2, centerY - windowH/2);
+        endContour();
+        endShape(CLOSE);
+        
+        noFill();
+        stroke(0, 0, 0, 40);
+        strokeWeight(1);
+        rectMode(CENTER);
+        rect(centerX, centerY, windowW, windowH);
+        pop();
+    }
+
+    function updatePreviewCache() {
+        if (!previewCache || previewCache.width === 0 || previewCache.height === 0) return;
+
+        let w = cachedPreviewImg.width;
+        let h = cachedPreviewImg.height;
+
+        let baseScale = Math.min((width - 40) / originalImg.width, (height - 40) / originalImg.height);
+        let ratioScale = originalImg.width / w;
+        let currentScale = baseScale * previewZoom * ratioScale;
+
+        previewCache.clear();
+
+        let viewMinX = -(width/2 + panX) / currentScale;
+        let viewMaxX = (width/2 - panX) / currentScale;
+        let viewMinY = -(height/2 + panY) / currentScale;
+        let viewMaxY = (height/2 - panY) / currentScale;
+        let margin = 200 / currentScale; 
+        
+        let viewBounds = {
+            minX: viewMinX - margin, maxX: viewMaxX + margin,
+            minY: viewMinY - margin, maxY: viewMaxY + margin
+        };
+
+        Object.keys(layers).forEach(id => {
+            if (layers[id].show && layerDensityMaps[id]) {
+                previewLayerBuffer.clear();
+                
+                previewLayerBuffer.push();
+                previewLayerBuffer.translate(width / 2 + panX, height / 2 + panY);
+                previewLayerBuffer.scale(currentScale);
+
+                if (isBWMode || layers[id].color === '#000000') previewLayerBuffer.noSmooth();
+                else previewLayerBuffer.smooth();
+                
+                drawChannel(previewLayerBuffer, w, h, layerDensityMaps[id], layers[id], isBWMode, viewBounds, null);
+                
+                previewLayerBuffer.pop();
+
+                previewCache.blendMode(MULTIPLY);
+                previewCache.image(previewLayerBuffer, 0, 0);
+                previewCache.blendMode(BLEND);
+            }
+        });
+    }
+
+    function drawChannel(pg, mapW, mapH, densityMap, opts, isBlackAndWhite, viewBounds = null, exporter = null) {
+        
+        let stippleD = opts.stippleDensity || 2.0;
+
+        if (opts.rasterize === false) {
+            if (exporter) { console.warn("Vector export skips un-rasterized layers."); return; }
+            pg.push();
+            let img = createImage(mapW, mapH);
+            img.loadPixels();
+            let c = isBlackAndWhite ? color(0) : color(opts.color);
+            let rC = red(c), gC = green(c), bC = blue(c);
+            
+            for (let i = 0; i < densityMap.length; i++) {
+                let val = Math.max(0, Math.min(1, densityMap[i] * opts.density));
+                let idx = i * 4;
+                img.pixels[idx]     = 255 - val * (255 - rC);
+                img.pixels[idx + 1] = 255 - val * (255 - gC);
+                img.pixels[idx + 2] = 255 - val * (255 - bC);
+                img.pixels[idx + 3] = 255; 
+            }
+            img.updatePixels();
+            pg.imageMode(CENTER); pg.image(img, 0, 0, mapW, mapH); pg.pop();
+            return;
+        }
+
+        if (!exporter) {
+            pg.push();
+            pg.rotate(radians(opts.angle)); 
+            pg.rectMode(CENTER);
+            pg.textAlign(CENTER, CENTER);
+        } else {
+            exporter.startLayer(opts, opts.color, isBlackAndWhite);
+        }
+
+        let step = mapW / opts.dots;
+        let diag = Math.sqrt(mapW*mapW + mapH*mapH) / 2;
+        let cosA = Math.cos(radians(opts.angle));
+        let sinA = Math.sin(radians(opts.angle));
+        let strokeColor = isBlackAndWhite ? color(0, 0, 0, 255) : color(opts.color);
+        let fillColor = isBlackAndWhite ? color(0, 0, 0, 255) : color(opts.color);
+
+        let amplitudePx = ((opts.lineAmplitude || 10) / 200) * mapW * 0.15; 
+        let getOffset = (xPos, yPos) => {
+            if (opts.lineBehavior === 'wavy') return Math.sin(xPos / mapW * 12) * amplitudePx;
+            return 0;
+        };
+
+        if (opts.shape === 'line') {
+            if (!exporter) pg.strokeCap(opts.lineCaps === 'rounded' ? ROUND : PROJECT);
+            let resolution = Math.max(1.0, step / 10); 
+            let yStep = step * (opts.lineDistance || 1.0);
+            let maxD = diag + amplitudePx * 2 + Math.max(mapW, mapH) * 0.1; 
+
+            for (let y = -maxD; y <= maxD; y += yStep) {
+                let isDrawingSegment = false, prevDrawX = null, prevDrawY = null;
+                
+                for (let x = -maxD; x <= maxD; x += resolution) {
+                    let lineOffset = getOffset(x, y);
+                    let currentDrawX = x, currentDrawY = y + lineOffset;
+                    let canvasX = currentDrawX * cosA - currentDrawY * sinA;
+                    let canvasY = currentDrawX * sinA + currentDrawY * cosA;
+
+                    if (viewBounds && (canvasX < viewBounds.minX || canvasX > viewBounds.maxX || canvasY < viewBounds.minY || canvasY > viewBounds.maxY)) {
+                        isDrawingSegment = false; prevDrawX = currentDrawX; prevDrawY = currentDrawY; continue; 
+                    }
+
+                    let offset_next_x = getOffset(x + resolution, y);
+                    let dy_dx = (offset_next_x - lineOffset) / resolution;
+                    let slopeComp = Math.cos(Math.atan(dy_dx));
+                    let offset_next_y = getOffset(x, y + yStep);
+                    let vertComp = (yStep + offset_next_y - lineOffset) / yStep;
+                    let compressionRatio = Math.max(0.1, Math.min(3.0, vertComp * slopeComp));
+
+                    let sx = Math.floor(canvasX + mapW/2), sy = Math.floor(canvasY + mapH/2);
+                    let val = (sx >= 0 && sx < mapW && sy >= 0 && sy < mapH) ? Math.min(Math.max(densityMap[sy * mapW + sx] * opts.density, 0), 1) : 0;
+
+                    if (val > 0.01) {
+                        let absPos = Math.abs(x) / maxD;
+                        let thicknessMult = 1.0;
+                        if (absPos > opts.lineTaperDist) {
+                            let taperRange = 1.0 - opts.lineTaperDist;
+                            if (taperRange > 0.001) thicknessMult = lerp(1.0, 1.0 - ((absPos - opts.lineTaperDist) / taperRange), opts.lineTaper);
+                        }
+
+                        let thickness = yStep * val * 1.35 * thicknessMult * compressionRatio;
+
+                        if (isDrawingSegment && prevDrawX !== null) {
+                            if (exporter) exporter.addLine(prevDrawX, prevDrawY, currentDrawX, currentDrawY, thickness);
+                            else { pg.stroke(strokeColor); pg.strokeWeight(thickness); pg.noFill(); pg.line(prevDrawX, prevDrawY, currentDrawX, currentDrawY); }
+                        }
+                        isDrawingSegment = true;
+                    } else {
+                        isDrawingSegment = false;
+                    }
+                    prevDrawX = currentDrawX; prevDrawY = currentDrawY;
+                }
+            }
+        } 
+        else {
+            let maxD = diag + step * 2;
+
+            for (let y = -maxD; y <= maxD; y += step) {
+                for (let x = -maxD; x <= maxD; x += step) {
+                    let drawX = x, drawY = y;
+                    if (opts.shape === 'stipple') {
+                        drawX = x + (Math.random() - 0.5) * step;
+                        drawY = y + (Math.random() - 0.5) * step;
+                    }
+
+                    let canvasX = drawX * cosA - drawY * sinA;
+                    let canvasY = drawX * sinA + drawY * cosA;
+
+                    if (viewBounds && (canvasX < viewBounds.minX || canvasX > viewBounds.maxX || canvasY < viewBounds.minY || canvasY > viewBounds.maxY)) continue;
+
+                    let sx = Math.floor(canvasX + mapW/2), sy = Math.floor(canvasY + mapH/2);
+                    let val = (sx >= 0 && sx < mapW && sy >= 0 && sy < mapH) ? Math.min(Math.max(densityMap[sy * mapW + sx] * opts.density, 0), 1) : 0;
+
+                    if (opts.shape === 'stipple') {
+                        if (Math.random() < val * stippleD) val = 1.0; 
+                        else val = 0.0;
+                    }
+
+                    if (val > 0.001) {
+                        let maxRadius = step * 1.45;
+                        let rSize = maxRadius * (opts.shape === 'stipple' ? 1.0 : Math.sqrt(val));
+
+                        if (exporter) {
+                            if (opts.shape === 'circle' || opts.shape === 'stipple') exporter.addCircle(drawX, drawY, rSize);
+                        } else {
+                            pg.fill(fillColor); pg.noStroke();
+                            if (opts.shape === 'circle' || opts.shape === 'stipple') pg.ellipse(drawX, drawY, rSize, rSize);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!exporter) pg.pop();
+        else exporter.endLayer();
+    }
+
+    function executeExport() {
+        const targetType = document.getElementById('export-channel-select').value;
+        exportHighRes(targetType);
+    }
+
+    function exportHighRes(targetType) {
+        if (!originalImg) { alert("Please upload an image first."); return; }
+
+        const format = document.getElementById('export-format').value;
+        const isTransparent = format === 'png' && document.getElementById('export-transparent').checked;
+        
+        let scaleFactor = exportTargetSize / Math.max(originalImg.width, originalImg.height);
+        let imgExportW = originalImg.width * scaleFactor;
+        let imgExportH = originalImg.height * scaleFactor;
+        
+        let exportW = Math.floor(imgExportW + exportBorder * 2);
+        let exportH = Math.floor(imgExportH + exportBorder * 2);
+        
+        if (exportW <= 0 || exportH <= 0) return;
+
+        let title = targetType === 'composite' ? 'Composite' : (layers[targetType] ? layers[targetType].name.replace(/\s+/g, '_') : 'Layer');
+        showLoading(true, `Rendering High-Res ${title}...`);
+
+        setTimeout(() => {
+            let exportDensityMaps = {};
+            if (targetType === 'composite') {
+                Object.keys(layers).forEach(id => { if (layers[id].show) exportDensityMaps[id] = buildDensityMap(originalImg, layers[id]); });
+            } else exportDensityMaps[targetType] = buildDensityMap(originalImg, layers[targetType]);
+
+            if (format === 'png' || format === 'jpg') {
+                let epg = createGraphics(exportW, exportH); 
+                epg.pixelDensity(1); 
+                if (isTransparent) epg.clear(); else epg.background(255);
+
+                if (targetType === 'composite') {
+                    let layerEpg = createGraphics(exportW, exportH); 
+                    layerEpg.pixelDensity(1);
+                    Object.keys(layers).forEach(id => {
+                        if (layers[id].show) {
+                            if (isTransparent) layerEpg.clear(); else layerEpg.background(255);
+                            layerEpg.push(); layerEpg.translate(exportW/2, exportH/2); layerEpg.scale(scaleFactor); 
+                            if (isBWMode || layers[id].color === '#000000') layerEpg.noSmooth(); else layerEpg.smooth();
+                            drawChannel(layerEpg, originalImg.width, originalImg.height, exportDensityMaps[id], layers[id], isBWMode, null);
+                            layerEpg.pop();
+                            
+                            if (!isTransparent) epg.blendMode(MULTIPLY);
+                            epg.image(layerEpg, 0, 0);
+                            if (!isTransparent) epg.blendMode(BLEND);
+                        }
+                    });
+                    layerEpg.remove();
+                } else {
+                    epg.push(); epg.translate(exportW/2, exportH/2); epg.scale(scaleFactor); epg.noSmooth();
+                    drawChannel(epg, originalImg.width, originalImg.height, exportDensityMaps[targetType], layers[targetType], true, null);
+                    epg.pop();
+                }
+
+                save(epg, `Rasterized_${title}.${format}`);
+                epg.remove();
+            } else {
+                let exporter = new VectorExporter(format, exportW, exportH, scaleFactor);
+                if (targetType === 'composite') {
+                    Object.keys(layers).forEach(id => {
+                        if (layers[id].show) drawChannel(null, originalImg.width, originalImg.height, exportDensityMaps[id], layers[id], isBWMode, null, exporter);
+                    });
+                } else drawChannel(null, originalImg.width, originalImg.height, exportDensityMaps[targetType], layers[targetType], true, null, exporter);
+                exporter.save(`Rasterized_${title}`);
+            }
+            exportDensityMaps = null; showLoading(false);
+        }, 100);
+    }
+</script>
+</body>
+</html>
